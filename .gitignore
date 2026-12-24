@@ -1,0 +1,17 @@
+# Secrets and personal data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+*.sqlite
+*.csv
+backups/
+# Build output and system files
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

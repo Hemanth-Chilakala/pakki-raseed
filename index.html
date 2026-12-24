@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pakki Raseed prototype</title>
+<style>
+:root{--ink:#1d2b64;--text:#20243a;--mute:#5c6178;--line:#d5d8e4;--slip:#fff3b8;--slipline:#d9c25a;--red:#b8172b;--green:#1d6b3f;--wash:#f3f5fb}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--text);font:16px/1.45 Calibri,"Segoe UI","Nirmala UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:22px 20px 32px}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+h1{font-size:30px;line-height:1.1;margin:0;color:var(--ink)}
+header p{margin:4px 0 0;color:var(--mute)}
+button,select{font:inherit;color:inherit}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 14px}
+.tabs button,.lang button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 13px;cursor:pointer}
+.tabs button[aria-pressed=true],.lang button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+button:focus-visible{outline:3px solid #f0a81c;outline-offset:2px}
+.grid{display:grid;grid-template-columns:1.15fr .95fr 1.1fr;gap:20px;align-items:start}
+h2{font-size:17px;margin:0 0 8px;color:var(--ink)}
+.panel{min-width:0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:15px;vertical-align:top}
+th{color:var(--mute);font-weight:400;font-size:14px}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.future td{color:#9296a8}
+tr.held td{color:var(--red)}
+.go{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}
+.go button{border:0;border-radius:6px;padding:10px 16px;cursor:pointer;background:var(--ink);color:#fff}
+.go button.alt{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.go button:disabled{opacity:.4;cursor:default}
+.box{background:var(--wash);border-radius:8px;padding:14px 16px}
+.rule{display:grid;grid-template-columns:22px 1fr;gap:4px 8px;margin:0 0 9px}
+.rule b{font-weight:700}.yes{color:var(--red)}.no{color:var(--mute)}
+.claim{margin:18px 0 0}
+.slip{background:var(--slip);padding:18px 18px 22px;position:relative;
+ -webkit-mask:radial-gradient(circle 6px at 8px 0,#0000 98%,#000) 0 0/16px 100%;mask:radial-gradient(circle 6px at 8px 0,#0000 98%,#000) 0 0/16px 100%}
+.slip h3{margin:6px 0 10px;font-size:19px;color:var(--ink)}
+.slip dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:6px 12px;border-top:1px dashed var(--slipline);border-bottom:1px dashed var(--slipline);padding:10px 0}
+.slip dd{margin:0;text-align:right;font-weight:700;white-space:nowrap}
+.slip .zero{color:var(--red);font-size:26px;line-height:1}
+.slip p{margin:10px 0 0}
+.stamp{display:inline-block;border:3px solid currentColor;border-radius:6px;padding:3px 10px;font-weight:700;transform:rotate(-4deg);margin-top:14px}
+.stamp.r{color:var(--red)}.stamp.g{color:var(--green)}
+.quiet{color:var(--mute)}
+.foot{margin-top:22px;color:var(--mute);font-size:14px;max-width:95ch}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><h1>Pakki Raseed <span lang="hi">पक्की रसीद</span></h1><p>Prototype: the bank compares money going out with the market’s own records.</p></div>
+ <div class="lang" role="group" aria-label="Alert language"><button data-l="en" aria-pressed="true">English</button> <button data-l="hi" aria-pressed="false" lang="hi">हिन्दी</button></div>
+</header>
+<div class="tabs" id="tabs" role="group" aria-label="Choose a customer"></div>
+<div class="grid">
+ <section class="panel"><h2>Payments from the bank account</h2><table><thead><tr><th>Date</th><th>Paid to</th><th class="n">Amount (₹)</th></tr></thead><tbody id="pay"></tbody></table><div class="go" id="go"></div></section>
+ <section class="panel"><div class="box"><h2>What the rules see</h2><div id="rules"></div></div><div class="claim"><h2 id="ct">What the app told the customer</h2><div id="claim"></div></div></section>
+ <section class="panel" aria-live="polite"><h2>What the bank tells the customer</h2><div id="out"></div></section>
+</div>
+<p class="foot" id="foot"></p>
+</main>
+<script id="engine">
+/* Rule engine. Pure functions, no page access, so it can be tested alone. */
+const RULES={windowDays:30,minPayments:2,minTotal:50000,matchDays:3,matchTolerance:0.05};
+const day=d=>Math.round(Date.parse(d+"T00:00:00Z")/864e5);
+// Does a market record (demat credit, fund units, broker deposit) explain this payment?
+// It must be close in amount and dated within 3 days after the payment.
+const explains=(rec,p)=>{const gap=day(rec.date)-day(p.date);
+  return gap>=0&&gap<=RULES.matchDays&&Math.abs(rec.amt-p.amt)<=p.amt*RULES.matchTolerance};
+function test(set){
+  const count=set.reduce((s,p)=>s+(p.transfers||1),0),total=set.reduce((s,p)=>s+p.amt,0);
+  const growing=set.slice(1).some((p,i)=>p.amt>set[i].amt),flagged=set.some(p=>p.flagged);
+  const c1=count>=RULES.minPayments,c2=total>=RULES.minTotal,c3=growing||flagged;
+  return {count,total,growing,flagged,c1,c2,c3,hit:c1&&c2&&c3};
+}
+function check(payments,records,cleared){
+  // payments: [{date,amt,payee,listed,known,flagged,transfers}], oldest first
+  // records:  [{date,amt}] held by depositories, registrars and brokers for this customer
+  // cleared:  payees the customer has marked "not an investment"
+  if(!payments.length)payments=[{date:"1970-01-01",amt:0,listed:true}];
+  const last=payments[payments.length-1],skip=new Set(cleared||[]);
+  const watched=payments.filter(p=>!p.listed&&!p.known&&!(p.payee&&skip.has(p.payee))&&day(last.date)-day(p.date)<=RULES.windowDays);
+  const r=test(watched);
+  r.asked=r.hit;                              // only now is the record desk asked
+  // A record that belongs to a payment to a listed account cannot be used twice.
+  const free=(records||[]).filter(x=>!payments.some(p=>p.listed&&explains(x,p)));
+  const left=r.asked?watched.filter(p=>{const i=free.findIndex(x=>explains(x,p));if(i<0)return true;free.splice(i,1);return false}):[];
+  r.missing=test(left);                       // the same rules, on payments with no matching record
+  r.alert=r.asked&&r.missing.hit;
+  r.payees=left.map(p=>p.payee);
+  return r;
+}
+</script>
+<script>
+const f=n=>n.toLocaleString("en-IN");
+const S=[
+{id:"a",name:"Case A: Hyderabad, 2026",rec:[],pays:[
+ ["2026-01-28","28 Jan",10000,"New account 1"],["2026-02-02","From 2 Feb",50000,"New account 2"],["2026-02-02","From 2 Feb",40000,"New account 3"],["2026-02-02","From 2 Feb",150000,"New account 4"],["2026-02-06","6 Feb",2700000,"New account 5 (3 transfers)",0,3],["2026-02-10","10 Feb",50000,"New account 6"],["2026-02-10","10 Feb",950000,"New account 7"],["2026-02-11","11 Feb",2500000,"New account 8"],["2026-02-12","12 Feb",1450000,"New account 9"],["2026-02-13","13 Feb",1325000,"New account 10"]],
+ claims:{1:"A small withdrawal of ₹8,109 was allowed, which built his trust.",5:"9 Feb: the app showed 1,88,000 IPO shares allotted to him.",7:"Profit shown: ₹3,79,59,091.86",10:"17 Feb: all withdrawals refused. ₹60 lakh more demanded."},
+ foot:"Case A replays payments itemised in a news report (Hyderabad Mail, 20 Feb 2026). The itemised payments add up to more than the report’s stated total of ₹78.75 lakh, so our report uses the lower stated total. The order of payments between 2 and 6 Feb, the account labels and the market record are assumed for this demo. In real use the alert follows within one working day."},
+{id:"b",name:"Case B: Kochi, 2026",rec:[],pays:[["2026-11-19","19 Nov",150000,"Account in Tumakuru (sent from another bank)",0,0,1],["2026-11-20","20 Nov",165000,"Account in Bengaluru"],["2026-11-20","20 Nov",200000,"Account in Bengaluru"],["2026-12-02","2 Dec",512000,"Account in Mangaluru"]],claims:{1:"A Facebook contact recommended a stock trading app."},
+ foot:"Case B replays the four payments listed in the FIR as reported by Onmanorama, 10 Dec 2026. The victim paid first from one bank and then from a second bank. Each bank sees only its own payments, so the rules trigger one payment later. The bank used for the last payment is not reported; we assume the second one. The market record is simulated."},
+{id:"s",name:"Real SIP, also being scammed",rec:[["2026-02-06",5000],["2026-03-06",5000]],pays:[["2026-02-05","5 Feb",5000,"Mutual fund on SEBI list",1],["2026-02-09","9 Feb",20000,"New account 1"],["2026-02-14","14 Feb",60000,"New account 2"],["2026-03-05","5 Mar",5000,"Mutual fund on SEBI list",1]],claims:{1:"This customer has a genuine monthly SIP of ₹5,000.",2:"A fake app is now showing profits on the other payments."},
+ foot:"Made-up customer. The SIP is a real market record, but it does not match the payments to new accounts, so it must not silence the alert."},
+{id:"c",name:"Listed broker",rec:[["2026-02-03",25000],["2026-02-10",40000],["2026-02-17",75000]],pays:[["2026-02-02","2 Feb",25000,"Broker on SEBI list",1],["2026-02-09","9 Feb",40000,"Broker on SEBI list",1],["2026-02-16","16 Feb",75000,"Mutual fund on SEBI list",1]],claims:{1:"No fake app. The money goes to SEBI-listed collection accounts."},foot:"Made-up customer, to test that people who pay listed accounts are left alone."},
+{id:"u",name:"Unlisted payee, real shares",rec:[["2026-02-04",40000],["2026-02-12",60000]],pays:[["2026-02-03","3 Feb",40000,"Share seller"],["2026-02-10","10 Feb",60000,"Share seller"]],claims:{1:"The customer is buying shares directly from another person."},foot:"Made-up customer. The rules trigger, but matching demat credits explain both payments, so no alert is sent."},
+{id:"d",name:"False alarm: home repair",rec:[],pays:[["2026-02-02","2 Feb",30000,"Contractor"],["2026-02-12","12 Feb",45000,"Tile shop"],["2026-02-20","20 Feb",20000,"Contractor"]],claims:{1:"No app. The customer is repairing a house."},foot:"Made-up customer, to show what happens when the rules are wrong: one tap clears these accounts, and only these."}
+];
+const T={
+en:{h:"Check this before you pay again",p:(r)=>`${r.count} payments to new accounts since ${r.s}`,l:"On SEBI’s list of registered accounts",none:"None",m:"Investment recorded in your name from these payments",b:"If an app or a person is showing you a profit on this money, that profit is not real. Do not pay more, even to “withdraw”. Call 1930.",w:"Your next payment to a new account will wait 24 hours.",st:"NO RECEIPT",x:"This was not an investment"},
+hi:{h:"अगला भुगतान करने से पहले यह देखें",p:(r)=>`${r.s} से नए खातों में ${r.count} भुगतान`,l:"SEBI की पंजीकृत खातों की सूची में",none:"कोई नहीं",m:"इन भुगतानों से आपके नाम पर दर्ज निवेश",b:"अगर कोई ऐप या व्यक्ति इस पैसे पर मुनाफ़ा दिखा रहा है, तो वह मुनाफ़ा असली नहीं है। और पैसे न भेजें, “निकासी” के लिए भी नहीं। 1930 पर कॉल करें।",w:"किसी नए खाते में आपका अगला भुगतान 24 घंटे रुकेगा।",st:"रसीद नहीं",x:"यह निवेश नहीं था"}};
+let cur=S[0],n=0,lang="en",state="",cleared=[];
+const HM={Jan:"जनवरी",Feb:"फ़रवरी",Mar:"मार्च",Nov:"नवंबर",Dec:"दिसंबर"};
+const when=d=>lang=="hi"?d.replace("From ","").replace(/[A-Z][a-z]{2}/,m=>HM[m]):d.replace("From ","");
+const $=i=>document.getElementById(i);
+const seen=(c,k)=>c.pays.slice(0,k).filter(p=>!p[6]).map(p=>({date:p[0],amt:p[2],payee:p[3],listed:!!p[4],transfers:p[5]}));
+$("tabs").innerHTML=S.map(s=>`<button data-id="${s.id}">${s.name}</button>`).join("");
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(b){cur=S.find(s=>s.id==b.dataset.id);n=0;state="";cleared=[];draw()}};
+document.querySelector(".lang").onclick=e=>{const b=e.target.closest("button");if(b){lang=b.dataset.l;draw()}};
+function draw(){
+ document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.id==cur.id));
+ document.querySelectorAll(".lang button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l==lang));
+ const r=check(seen(cur,n),cur.rec.map(x=>({date:x[0],amt:x[1]})),cleared),live=r.alert;
+ $("pay").innerHTML=cur.pays.map((p,i)=>`<tr class="${i<n?"":state=="stopped"?"held":"future"}"><td>${p[1]}</td><td>${p[3]}</td><td class="n">${state=="stopped"&&i>=n?"not sent":f(p[2])}</td></tr>`).join("");
+ const done=n>=cur.pays.length;
+ $("go").innerHTML=state=="stopped"?`<button class="alt" data-a="reset">Start again</button>`:
+  `<button data-a="next" ${done?"disabled":""}>${live?"Customer pays anyway":"Next payment"}</button>`+(live&&!done?`<button class="alt" data-a="stop">Customer stops</button>`:"")+(n?`<button class="alt" data-a="reset">Start again</button>`:"");
+ const row=(ok,t)=>`<div class="rule"><b class="${ok?"yes":"no"}">${ok?"●":"○"}</b><span>${t}</span></div>`;
+ $("rules").innerHTML=row(r.c1,`<b>${r.count}</b> payments to new, unlisted accounts in 30 days (needs 2)`)+row(r.c2,`<b>₹${f(r.total)}</b> in total (needs ₹50,000)`)+row(r.c3,r.growing?"Payments are getting bigger":"Payments getting bigger, or account flagged as a mule")+row(r.asked,r.asked?`Matching market records asked for: <b>${r.alert?"no record":"record found"}</b>`:"Market records not asked");
+ const k=Object.keys(cur.claims).filter(x=>x<=n).pop();
+ $("ct").textContent="cud".includes(cur.id)?"Background":"What the app told the customer";
+ $("claim").innerHTML=k?`<p style="margin:0">${cur.claims[k]}</p>`:`<p class="quiet" style="margin:0">Press “Next payment” to begin.</p>`;
+ const t=T[lang],m=r.missing,first=cur.pays.find(p=>r.payees.includes(p[3])),s=first?when(first[1]):"";
+ $("out").innerHTML=live?`<div class="slip" lang="${lang}"><h3>${t.h}</h3><dl><dt>${t.p({count:m.count,s})}</dt><dd>₹${f(m.total)}</dd><dt>${t.l}</dt><dd>${t.none}</dd><dt>${t.m}</dt><dd class="zero">₹0</dd></dl><p>${t.b}</p><p>${t.w}</p><span class="stamp r">${t.st}</span></div><div class="go"><button class="alt" data-a="clear">${t.x}</button></div>`:
+  (cleared.length?`<p>The customer cleared ${cleared.length} account${cleared.length>1?"s":""}. The same rules still watch every other new account.</p><span class="stamp g">CLEARED</span>`:`<p class="quiet">Nothing. The bank stays silent.</p>`)+(r.asked&&!r.alert?`<span class="stamp g">RECORD FOUND</span>`:"")+(cur.id=="c"&&n?`<span class="stamp g">ON SEBI’S LIST</span>`:"");
+ $("foot").textContent=cur.foot;
+}
+document.querySelector("main").addEventListener("click",e=>{const a=e.target.dataset&&e.target.dataset.a;if(!a)return;
+ const r0=check(seen(cur,n),cur.rec.map(x=>({date:x[0],amt:x[1]})),cleared);if(a=="next")n++;if(a=="stop")state="stopped";if(a=="clear")cleared=[...new Set([...cleared,...r0.payees])];if(a=="reset"){n=0;state="";cleared=[]}draw()});
+draw();
+</script>
+</body>
+</html>
