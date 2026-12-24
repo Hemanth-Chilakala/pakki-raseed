@@ -2,7 +2,7 @@
 
 A prototype that warns people while a fake trading app scam is still running, by comparing money leaving their bank account with the market's own records.
 
-![HTML](https://img.shields.io/badge/HTML-single%20file-1d2b64) ![JavaScript](https://img.shields.io/badge/JavaScript-no%20dependencies-1d2b64) ![Licence](https://img.shields.io/badge/licence-MIT-1d2b64)
+![HTML](https://img.shields.io/badge/HTML-single%20file-1d2b64) ![JavaScript](https://img.shields.io/badge/JavaScript-no%20dependencies-1d2b64)
 
 Entry for NISM Ideathon 2026 by Hemanth Chilakala and Tanmaya Kumar, Amrita Vishwa Vidyapeetham, Bengaluru.
 
@@ -105,6 +105,6 @@ The page makes no network requests and stores nothing. It contains no victim nam
 - Case A: Hyderabad Mail, 20 February 2026
 - Case B: Onmanorama, 10 December 2026
 
-## License
+## Rights and use
 
-MIT. See [LICENSE](LICENSE).
+This project is an entry for [NISM Ideathon 2026](https://www.nism.ac.in/ideathon/). Rights and use are governed by the Ideathon's terms and conditions. No separate open-source licence is granted.
